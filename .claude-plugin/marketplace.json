@@ -1,0 +1,6 @@
+{
+  "name": "brigade",
+  "description": "Brigade, the kitchen-brigade build orchestrator",
+  "owner": { "name": "Giorgio Gramegna", "url": "https://github.com/itboy79" },
+  "plugins": [{ "name": "brigade", "source": "./" }]
+}

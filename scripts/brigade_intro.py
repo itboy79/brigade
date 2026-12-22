@@ -7,6 +7,8 @@ when piped. Never raises to the caller: any failure exits 0 silently.
 
 Formerly known as Rehoboam — the machine learned to cook.
 """
+from __future__ import annotations  # the hints below need it on Python 3.9
+
 import math
 import os
 import sys
