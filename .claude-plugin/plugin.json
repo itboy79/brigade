@@ -1,6 +1,6 @@
 {
   "name": "brigade",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Multi-agent build orchestrator run like a kitchen brigade: one chef writes the tickets, parallel cooks fire them, a fresh-palate pass tastes every diff.",
   "author": { "name": "Giorgio Gramegna", "url": "https://github.com/itboy79" },
   "homepage": "https://github.com/itboy79/brigade",

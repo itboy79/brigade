@@ -37,7 +37,8 @@ export function lastRun(csv: string): { run: string; tickets: Ticket[] } | null 
       model: model || known?.model || '',
       risk: risk || known?.risk || '',
       status,
-      refires: (known?.refires ?? 0) + (event === 'REFIRE' ? 1 : 0),
+      // Two passes saying REFIRE on one plate are one refire.
+      refires: (known?.refires ?? 0) + (event === 'REFIRE' && known?.status !== 'refire' ? 1 : 0),
       startedAt: known?.startedAt ?? at,
       endedAt: status === 'served' || status === "86'd" ? at : null,
     })
