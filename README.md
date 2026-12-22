@@ -219,6 +219,21 @@ that doesn't apply is an automatic refire). Full adapter details, including
 `OPENAI_BASE_URL` for Azure/Groq/Together/LM Studio, are in
 [`references/providers.md`](references/providers.md).
 
+## Watching a run
+
+Installed as a plugin, Brigade opens a pane beside the chat when the first
+station opens: one row per ticket, with status, model, risk, refires, time and
+tokens. A line above the prompt sums it up (`2 cooking · 1 at the pass`), and a
+notice appears when a ticket needs you or the service is complete.
+
+```
+/brigade-pane
+```
+
+reopens it. It reads `.brigade/runs/log.csv`, which `station.sh` writes at every
+step, so it follows cooks on any provider; tokens are counted only for Claude
+subagents. Tickets cooked without a station show up only at their verdict.
+
 ## The intro
 
 Steam over the toque, tickets printing on the rail, and the service bell (pure
@@ -237,12 +252,17 @@ Set `BRIGADE_NO_ANIM=1` to always get the static frame.
 brigade/
 ├── SKILL.md                    # the orchestrator playbook (what Claude reads)
 ├── .claude-plugin/             # plugin and marketplace manifests
-├── hooks/hooks.json            # the guard on protected paths
+├── hooks/
+│   ├── hooks.json              # the guard on protected paths, the pane
+│   ├── register.tsx            # pane, line above the prompt, notices
+│   └── log.ts                  # from the run log to tickets
+├── types/index.d.ts            # what the pane keeps in session state
 ├── scripts/
 │   ├── house.py                # config, risk, rules, guard
-│   ├── station.sh              # open · diff · merge · close a station
+│   ├── station.sh              # open · diff · verdict · merge · close
 │   └── brigade_intro.py        # kitchen-pass intro animation
 ├── tests/
+│   ├── pane.test.tsx           # the pane: claude plugin test .
 │   ├── house_test.sh           # config, guard, risk and rules
 │   └── station_test.sh         # the whole station cycle on a throwaway repo
 ├── references/

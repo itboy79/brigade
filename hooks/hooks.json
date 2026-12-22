@@ -1,5 +1,8 @@
 {
-  "description": "Keeps cooks and passes away from the paths protected in .brigade/config.json",
+  "description": "The pane that follows a run, and the guard on the paths protected in .brigade/config.json",
+  "modules": [
+    "./register.tsx"
+  ],
   "hooks": {
     "PreToolUse": [
       {

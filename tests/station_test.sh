@@ -22,7 +22,7 @@ refuses "uncommitted changes" open r1 1
 git checkout -q a.txt
 refuses "may only contain" open r1 ../evil
 
-st=$(bash "$S" open r1 1)
+st=$(bash "$S" open r1 1 haiku 'Slug, "fast"')
 refuses "nothing committed" diff r1 1
 echo new > "$st/new.txt"
 echo two >> "$st/a.txt"
@@ -44,6 +44,17 @@ refuses "not a commit sha" merge r1 1 ""
 sha=$(bash "$S" diff r1 1 | sed -n '1s/^sha //p')
 bash "$S" merge r1 1 "$sha" > /dev/null
 [ -f new.txt ] && [ -f late.txt ] || fail "merge brought nothing"
+
+# every step is in the log, one well-formed line each, and never in the user's commits
+refuses "is not a commit" verdict r1 1 APPROVE nope
+refuses "the verdict is" verdict r1 1 MAYBE "$sha"
+bash "$S" verdict r1 1 REFIRE "$sha"
+log=.brigade/runs/log.csv
+[ "$(cut -d, -f4 "$log" | xargs)" = "event open pass pass merged REFIRE" ] || fail "log: $(cat "$log")"
+awk -F, 'NF != 8 { exit 1 }' "$log" || fail "malformed log: $(cat "$log")"
+grep -q ',open,.*,haiku,Slug  *fast' "$log" || fail "model or title missing: $(cat "$log")"
+grep -q ",pass,$sha,standard," "$log" || fail "risk missing: $(cat "$log")"
+[ -z "$(git status --porcelain)" ] || fail "the log shows up in git status"
 
 # a leftover station does not block the next run
 bash "$S" open r2 1 > /dev/null
