@@ -45,7 +45,8 @@ def main_checkout(cwd: str) -> Path | None:
     return Path(first[len("worktree "):]) if first.startswith("worktree ") else None
 
 
-def load(root: Path) -> dict:
+def read_config(root: Path) -> dict:
+    """The config as written: only the lists are checked, which is all the guard needs."""
     path = root / ".brigade" / "config.json"
     try:
         config = json.loads(path.read_text(encoding="utf-8"))
@@ -59,6 +60,13 @@ def load(root: Path) -> dict:
         value = config.get(key, [])
         if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
             raise ConfigError(f"{path}: {key} must be a list of strings")
+    return config
+
+
+def load(root: Path) -> dict:
+    """The config, fully validated: what a run needs."""
+    config = read_config(root)
+    path = root / ".brigade" / "config.json"
     for key, low in COUNTS.items():
         value = config.get(key, low)
         if type(value) is not int or value < low:
@@ -156,7 +164,8 @@ def cmd_guard() -> int:
     root = main_checkout(cwd)
     if root is None or not (root / ".brigade" / "config.json").exists() or not in_brigade(event, cwd):
         return 0
-    protected = load(root).get("protected", [])
+    # Not load(): an old or odd value elsewhere must never stop every agent in the repo.
+    protected = read_config(root).get("protected", [])
     given = event.get("tool_input") or {}
     tool = event.get("tool_name", "")
     named = [str(given[k]) for k in ("file_path", "notebook_path", "path", "glob") if given.get(k)]

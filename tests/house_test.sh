@@ -71,11 +71,22 @@ echo s > "$st2/.env" && git -C "$st2" add -f .env && git -C "$st2" commit -qm oo
 if out=$(bash "$D/station.sh" diff r1 2 2>&1); then fail "protected file reached the pass"; fi
 [[ $out == *"protected paths changed: .env"* ]] || fail "unclear refusal: $out"
 
-# a broken config blocks cooks, not the user
+# a config the run would refuse still leaves agents alone, and still protects
+for old in '{"use_stations": "git-worktree-stations", "protected": [".env*"]}' \
+           '{"pass": {"reviews": "real-diff"}, "refire_max": 2, "protected": [".env*"]}'; do
+  echo "$old" > .brigade/config.json
+  if python3 "$D/house.py" check > /dev/null 2>&1; then fail "accepted config: $old"; fi
+  allowed a1 "$repo" Bash command "git status"
+  allowed a1 "$repo" Edit file_path "$repo/src/a.js"
+  denied  a1 "$repo" Read file_path "$repo/.env"
+done
+
+# an unreadable config blocks cooks, not the user
 for bad in '{' '[]' '{"protected": ".env"}' '{"max_refires": -1}' '{"cook": {"provider": "x", "model": "y"}}'; do
   echo "$bad" > .brigade/config.json
   if python3 "$D/house.py" check > /dev/null 2>&1; then fail "accepted config: $bad"; fi
 done
+echo '{' > .brigade/config.json
 denied  a1 "$repo" Read file_path "$repo/src/a.js"
 allowed "" "$repo" Read file_path "$repo/src/a.js"
 
