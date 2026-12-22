@@ -2,7 +2,8 @@
 # station.sh — one git worktree per ticket, from open to close.
 #
 #   station.sh open  <run> <ticket>        create the station from HEAD, print its path
-#   station.sh diff  <run> <ticket>        print "sha <sha>" and the full diff for the pass
+#   station.sh diff  <run> <ticket> [sha]  print sha, risk, rules and the diff for the pass;
+#                                          with [sha], only what changed since that verdict
 #   station.sh merge <run> <ticket> <sha>  merge into the current branch, only if <sha> is still the tip
 #   station.sh close <run> <ticket>        remove the station and its merged branch
 #
@@ -10,7 +11,7 @@
 set -euo pipefail
 
 die() { echo "station: $*" >&2; exit 1; }
-usage() { sed -n '4,7s/^# *//p' "$0" >&2; exit 2; }
+usage() { sed -n '4,8s/^# *//p' "$0" >&2; exit 2; }
 
 [ $# -ge 3 ] || usage
 cmd=$1 run=$2 ticket=$3
@@ -44,8 +45,18 @@ case $cmd in
     base=$(git -C "$root" config "branch.$branch.brigadeBase") || die "no recorded base for $branch"
     sha=$(git -C "$station" rev-parse HEAD)
     ! git -C "$station" diff --quiet "$base" "$sha" || die "nothing committed in $station"
+    from=$base
+    if [ $# -ge 4 ]; then
+      from=$(git -C "$station" rev-parse --verify -q "$4^{commit}") || die "'$4' is not a commit"
+      git -C "$station" merge-base --is-ancestor "$from" "$sha" || die "$4 is not part of $branch"
+      ! git -C "$station" diff --quiet "$from" "$sha" || die "nothing changed since $4"
+    fi
+    # Risk and protected paths always come from the whole ticket, renames included.
+    house=$(git -C "$station" -c core.quotePath=false diff --name-only --no-renames "$base" "$sha" |
+      python3 "$(dirname "$0")/house.py" paths) || die "the ticket cannot go to the pass"
     echo "sha $sha"
-    git -C "$station" --no-pager diff --no-ext-diff --no-color "$base" "$sha"
+    echo "$house"
+    git -C "$station" --no-pager diff --no-ext-diff --no-color "$from" "$sha"
     ;;
   merge)
     [ $# -eq 4 ] || usage

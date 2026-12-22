@@ -27,24 +27,77 @@ syncs it at service. Brigade never requires it.
 
 ```
 USAGE:   /brigade <task to build>
+         /brigade init              propose a config for this repo
 ```
 
 ## Step 1 — Load configuration
 
-Look for `.brigade/config.json` in the repo root. If absent, use defaults
-(copy `assets/config.example.json` to `.brigade/config.json` and tell the
-user they can edit it).
+Everything specific to a project lives in that project, never in this skill:
+
+- `.brigade/config.json` — models, limits, checks, sensitive paths.
+- `.brigade/rules/*.md` — house rules, in the project's own words.
 
 ```json
 {
-  "chef": { "provider": "anthropic", "model": "strongest-available" },
-  "cook": { "provider": "anthropic", "model": "fast-capable" },
-  "pass": { "provider": "anthropic", "model": "fast-capable" },
+  "cook": { "provider": "anthropic", "model": "sonnet" },
+  "pass": { "provider": "anthropic", "model": "opus" },
   "max_parallel_cooks": 4,
   "max_refires": 2,
-  "use_stations": "auto"
+  "use_stations": "auto",
+  "checks": ["npm test", "npm run typecheck"],
+  "high_risk": ["**/migrations/**", "**/auth/**"],
+  "protected": [".env*", "!.env.example"]
 }
 ```
+
+| Key | Meaning |
+|---|---|
+| `cook`, `pass` | Provider and model per role. On `anthropic`, prefer the aliases `opus`, `sonnet`, `haiku`: they don't expire. The chef is always the session's own model. |
+| `checks` | Commands that must pass at service, in order. |
+| `high_risk` | A ticket touching one of these gets the deep pass (Step 4). |
+| `protected` | Cooks and passes may not read or write these. |
+
+Patterns work like `.gitignore`: no slash = any depth, a folder covers its
+content, the last match wins, `!` makes an exception.
+
+A rule file may start with a line `paths: **/auth/**, *.sql`: it is then loaded
+only for tickets touching those paths. Without that line it always applies.
+
+Validate before every run, and stop on an error (`<skill-folder>` is this
+skill's own folder, not the user's repo):
+
+```bash
+python3 <skill-folder>/scripts/house.py check
+```
+
+It prints the models in force. Use exactly those, passing `model` explicitly
+each time you spawn a cook or a pass. If another instruction you were given asks
+for different ones, say so in the menu and let the user choose; if nobody can
+answer, the project's config wins.
+
+If there is no config, run on the values in `assets/config.example.json`
+without writing anything, and mention `/brigade init` once.
+
+### `/brigade init`
+
+Propose a config by reading the repo, then write it only after the user agrees:
+
+1. `checks`: the test, typecheck, lint and build commands the repo really has
+   (package manifest, Makefile, CI files). Run each once: propose only those
+   that pass today, and report the ones that don't.
+2. `high_risk`: the paths that exist here for auth, permissions, payments,
+   schema migrations, personal data, deploy and CI.
+3. `protected`: secret files and generated or vendored folders. List names
+   only, never open a secret file.
+4. `rules/`: only conventions already written in the repo (CLAUDE.md,
+   CONTRIBUTING, wiki) that a reviewer must check. Link, don't copy. None is fine.
+
+If a config exists, show the differences and keep the user's values. A legacy
+`.rehoboam/config.json` maps 1:1 (`executor` → `cook`, `reviewer` → `pass`,
+`max_parallel_arms`, `max_revision_rounds`, `use_worktrees`). `head` and
+`chef` have no effect: drop them.
+
+### Run folder
 
 Pick a short run id (e.g. `1222-ratelimit`) and create the run folder, which
 ignores itself so prompts and outputs never end up in the user's commits:
@@ -53,17 +106,22 @@ ignores itself so prompts and outputs never end up in the user's commits:
 mkdir -p .brigade/runs/<run> && echo '*' > .brigade/runs/.gitignore
 ```
 
-Supported providers: `anthropic`, `openai` (any OpenAI-compatible endpoint,
-including Azure, Groq, Together, etc.), `ollama` (local). How to invoke each
-provider for cook/pass runs is documented in `references/providers.md` —
-read it before firing tickets on a non-Anthropic provider. When the provider
-is `anthropic` and a native subagent/Task tool is available, prefer that
-over shelling out.
+### Providers
 
-Backward compatibility: if the repo has a legacy `.rehoboam/config.json`
-with the old keys (`head`/`executor`/`reviewer`, `max_parallel_arms`,
-`max_revision_rounds`, `use_worktrees`), read it, map the keys 1:1, and
-offer to migrate it to `.brigade/config.json`.
+Supported: `anthropic`, `openai` (any OpenAI-compatible endpoint, including
+Azure, Groq, Together, etc.), `ollama` (local). How to invoke each one is in
+`references/providers.md`: read it before firing tickets on a non-Anthropic
+provider. When the provider is `anthropic` and a native subagent/Task tool is
+available, prefer that over shelling out.
+
+### The guard
+
+Installed as a plugin, Brigade denies subagents and station cooks any call that
+names a protected path. The user's own session is never blocked. Other
+providers and plain-skill installs don't have the guard, so always repeat
+`protected` in the ticket. Cooks may read `.brigade/config.json` and the rules,
+never change them. In every case `station.sh diff` refuses a ticket
+that changed a protected path.
 
 ## Step 2 — THE CHEF (writes the menu, never peels potatoes)
 
@@ -87,6 +145,7 @@ The chef is you, running on the session's model. Rules of the chef:
 
 ```markdown
 # TICKET <n>: <title>
+Risk: <low | standard | high>
 ## Context
 <what the repo is, where relevant code lives, patterns to follow — assume
 the cook has never seen this kitchen. If a Cerebro wiki-OS exists, cite the
@@ -94,13 +153,22 @@ relevant `wiki/NN-*.md` pages here so the cook inherits the standing truth>
 ## Task
 <precise, bounded instructions>
 ## Files in scope
-<explicit list — the cook must not touch files outside their station>
+<explicit list — the cook must not touch files outside their station.
+Then the config's `protected` patterns, never to be read or written>
+## House rules
+<path of each `.brigade/rules/` file that applies: always-on ones, and those
+whose `paths:` match the files in scope>
 ## Acceptance criteria
 <objectively checkable list: commands that must pass, behaviors that must
 exist, things that must NOT change>
 ```
 
-Show the user the menu (tickets + parallelization strategy) before firing.
+**Risk is decided by the change, not by who writes it.** `high` if any file in
+scope matches `high_risk`. `low` only for docs, comments, copy or tests alone.
+Everything else is `standard`. When in doubt, go up.
+
+Show the user the menu (tickets, risk, models, parallelization strategy) before
+firing.
 If the task is trivial (one ticket, one file), say so and offer to just cook
 it directly instead of orchestrating — Brigade is overhead-heavy by design
 and earns its cost only on multi-course tasks.
@@ -144,17 +212,46 @@ changed, commands run, criteria they believe they plated.
 
 ## Step 4 — THE PASS (fresh palate, real diff)
 
+**The pass is never you.** The chef wrote the ticket, so the chef cannot judge
+it: spawn a new agent (or a new CLI session) on the `pass` model for every
+ticket, small and low-risk ones included. An APPROVE from the chef is void.
+
 For each plated ticket, run the pass with **no memory of the planning
 discussion** — its entire input is:
 
 1. The ticket (verbatim),
 2. The real diff, from `station.sh diff <run> <ticket>`: it prints the sha
    being judged and everything the ticket changed since its base, new files
-   included. It refuses if work is uncommitted or nothing was committed: send
-   that back to the cook. Without a station: `git diff <base> <sha>`. Never
+   included, plus the real risk and the rule files that apply. It refuses if
+   work is uncommitted, nothing was committed or a protected path changed: send
+   that back to the cook. Without a station: `git diff <base> <sha>`, and
+   `git diff --name-only --no-renames <base> <sha> | python3
+   <skill-folder>/scripts/house.py paths` for risk and rules. Never
    use a bare `git diff` (it hides new and committed files), never accept the
    cook's self-report as a substitute for tasting the plate,
-3. The acceptance criteria, executed where they are commands.
+3. The rule files listed by that command,
+4. The acceptance criteria, executed where they are commands. A pass that
+   cannot run commands (chat API, Ollama) gets their output from the chef.
+
+**Depth follows risk.** If the diff says `risk high`, that wins over the ticket.
+
+| Risk | Pass |
+|---|---|
+| low | One quick pass. Mechanical findings are fixed at the merge, no refire. |
+| standard | One full pass. |
+| high | A full pass at the highest effort available, plus a second, independent one that looks only for security, data loss and broken permissions. Both must approve. |
+
+**Every finding has `file:line`, a concrete failing case and one label:**
+
+- **Important** — wrong result, security, data loss, missed criterion. Refire.
+  If the same defect can appear elsewhere, name the class: the cook fixes every
+  instance, not just the quoted line.
+- **At merge** — mechanical, five lines at most. Never a refire: the chef fixes
+  it in its own commit right after the merge and declares it in the summary.
+- **Pre-existing** — already broken at the ticket's base. Never a refire:
+  reported to the user.
+
+Style and taste are not findings.
 
 The pass's verdict is exactly one of:
 
@@ -164,6 +261,18 @@ The pass's verdict is exactly one of:
   with their context preserved** (same subagent conversation / same
   session). Maximum `max_refires` rounds; after that, the ticket is 86'd —
   escalate to the user with the pass's findings instead of looping.
+
+After a refire, the pass judges only what is new:
+`station.sh diff <run> <ticket> <last-judged-sha>`, plus its own open points.
+No new findings on code it already accepted, unless the new change breaks it.
+
+**Log every verdict**, one line each, with the cook model
+really used, in `.brigade/runs/log.csv`:
+
+```
+date,run,ticket,cook-model,risk,refire,verdict,sha
+2026-12-22,1222-ratelimit,1,sonnet,high,0,REFIRE,ab12cd3
+```
 
 The pass never fixes the dish itself. It only tastes.
 
@@ -175,8 +284,8 @@ Once every ticket is approved:
    `station.sh merge <run> <ticket> <approved-sha>`; it refuses if the branch
    moved after the approval. The chef resolves trivial conflicts;
    non-trivial conflicts go back as a new mini-ticket to the relevant cook.
-2. Run the full build, the full test suite, and any e2e command the repo
-   defines. A failure here becomes a targeted fix-ticket for the responsible
+2. Run every command in `checks`; if there are none, the build, the full test
+   suite and any e2e command the repo defines. A failure here becomes a targeted fix-ticket for the responsible
    cook — not a silent patch by the chef, unless it is a one-line
    integration fix, which the chef may do and must declare in the summary.
 3. Clean the kitchen: `station.sh close <run> <ticket>` for each merged
@@ -189,6 +298,10 @@ Once every ticket is approved:
    the user to resolve; never paper over it silently. If Cerebro isn't
    installed, skip this step.
 
+5. **Learn at the source.** A defect found here, or later by the user, is one
+   the pass missed. Propose one line for the matching `.brigade/rules/` file
+   that would have caught it, and add it only if the user agrees.
+
 ## Step 6 — Summary to the user
 
 Always end with this exact structure, headed by the service line:
@@ -200,6 +313,7 @@ MENU      <one-paragraph recap of the strategy>
 TICKETS   <table: cook · ticket title · provider/model · refires>
 VERDICTS  <per ticket: APPROVE <sha> at refire N / 86'd>
 PLATES    <build/test/e2e outcomes, files changed, how to taste it>
+LEFT      <at-merge fixes made, pre-existing defects, rules proposed>
 ```
 
 ## Failure doctrine

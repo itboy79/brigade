@@ -1,0 +1,17 @@
+{
+  "description": "Keeps cooks and passes away from the paths protected in .brigade/config.json",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Edit|Write|NotebookEdit|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/house.py\" guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

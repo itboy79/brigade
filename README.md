@@ -42,6 +42,7 @@ untasted.**
 
 ```
 USAGE:   /brigade <task to build>
+         /brigade init
 
 you ─── /brigade "add rate limiting to the API"
  │
@@ -159,23 +160,50 @@ to the legacy `/rehoboam`.
 
 ## Configuration
 
-Per-repo config lives in `.brigade/config.json` (created from
-[`assets/config.example.json`](assets/config.example.json) on first run;
-a legacy `.rehoboam/config.json` is detected and migrated):
+Nothing about your project lives in the skill. Run this once per repo:
+
+```
+/brigade init
+```
+
+It reads the repo and proposes a `.brigade/config.json`; nothing is written
+until you agree. Without a config, Brigade runs on
+[the defaults](assets/config.example.json).
 
 ```jsonc
 {
-  "chef": { "provider": "anthropic", "model": "claude-fable-5" },
-  "cook": { "provider": "anthropic", "model": "claude-sonnet-5" },
-  "pass": { "provider": "ollama",    "model": "llama3.3:70b" },
+  "cook": { "provider": "anthropic", "model": "sonnet" },
+  "pass": { "provider": "anthropic", "model": "opus" },
   "max_parallel_cooks": 4,
   "max_refires": 2,
-  "use_stations": "auto"   // auto | always | never
+  "use_stations": "auto",                              // auto | always | never
+  "checks": ["npm test", "npm run typecheck"],         // must pass at service
+  "high_risk": ["**/migrations/**", "**/auth/**"],     // two passes, max effort
+  "protected": [".env*", "!.env.example"]              // off limits to cooks
 }
 ```
 
-Any role can run on any provider — mixing them is encouraged: a pass on a
-*different* provider than the cooks has an uncorrelated palate.
+The chef is always the model of your session. Any other role can run on any
+provider, and mixing them is encouraged: a pass on a *different* provider than
+the cooks has an uncorrelated palate.
+
+**House rules** go in `.brigade/rules/*.md`. Start a file with
+`paths: **/auth/**, *.sql` to load it only when a ticket touches those paths:
+
+```markdown
+paths: **/migrations/**
+Every migration has a rollback. No column is dropped in the same release that
+stops using it.
+```
+
+**Protected paths** are enforced twice. The plugin denies Claude subagents and
+station cooks any call that names one (your own session is never blocked), and
+`station.sh diff` refuses a ticket that changed one, whatever the provider. It
+stops slips, not a determined attacker: it is not a sandbox. Installed as a
+plain skill, only the second check applies.
+
+Upgrading from 1.x: existing configs keep working; `chef` never had any effect
+and is now ignored.
 
 ### Providers
 
@@ -209,10 +237,13 @@ Set `BRIGADE_NO_ANIM=1` to always get the static frame.
 brigade/
 ├── SKILL.md                    # the orchestrator playbook (what Claude reads)
 ├── .claude-plugin/             # plugin and marketplace manifests
+├── hooks/hooks.json            # the guard on protected paths
 ├── scripts/
+│   ├── house.py                # config, risk, rules, guard
 │   ├── station.sh              # open · diff · merge · close a station
 │   └── brigade_intro.py        # kitchen-pass intro animation
 ├── tests/
+│   ├── house_test.sh           # config, guard, risk and rules
 │   └── station_test.sh         # the whole station cycle on a throwaway repo
 ├── references/
 │   └── providers.md            # per-provider adapter invocations
