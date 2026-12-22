@@ -203,7 +203,8 @@ station cooks any call that names one (your own session is never blocked), and
 stops slips, not a determined attacker: it is not a sandbox. Installed as a
 plain skill, only the second check applies.
 
-Upgrading from 1.x: existing configs keep working; `chef` never had any effect
+Upgrading from 1.x: most configs keep working. If a run refuses an old value,
+`/brigade init` proposes the fix; until then the guard still works. `chef` never had any effect
 and is now ignored.
 
 ### Providers
