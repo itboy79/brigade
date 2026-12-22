@@ -17,3 +17,7 @@ Thumbs.db
 # packaged skill bundles
 *.skill
 *.zip
+
+# laid by Claude Code when it loads the plugin from this folder
+/tsconfig.json
+/.claude-plugin/types/

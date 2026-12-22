@@ -188,8 +188,12 @@ Stations (isolation) — one git worktree per ticket, handled by
 run from the user's main checkout:
 
 ```bash
-bash <skill-folder>/scripts/station.sh open <run> <ticket>   # prints the path
+bash <skill-folder>/scripts/station.sh open <run> <ticket> <cook-model> "<short title>"   # prints the path
 ```
+
+Open a station only when its cook is about to start: that is when its clock
+starts. Name agents `Cook ticket <ticket>` and `Pass ticket <ticket>` in their
+`description`: the pane counts their tokens by that name.
 
 - `use_stations: "auto"` → a station per ticket as soon as more than one
   ticket writes code. `"always"` → even for one ticket.
@@ -266,13 +270,15 @@ After a refire, the pass judges only what is new:
 `station.sh diff <run> <ticket> <last-judged-sha>`, plus its own open points.
 No new findings on code it already accepted, unless the new change breaks it.
 
-**Log every verdict**, one line each, with the cook model
-really used, in `.brigade/runs/log.csv`:
+**Record every verdict** as soon as you have it (on `high` risk, one for both
+passes: REFIRE if either says so):
 
+```bash
+bash <skill-folder>/scripts/station.sh verdict <run> <ticket> <APPROVE|REFIRE|86D> <sha>
 ```
-date,run,ticket,cook-model,risk,refire,verdict,sha
-2026-12-22,1222-ratelimit,1,sonnet,high,0,REFIRE,ab12cd3
-```
+
+`station.sh` writes every step to `.brigade/runs/log.csv`: it is the project's
+record and what the pane shows. Never edit it by hand.
 
 The pass never fixes the dish itself. It only tastes.
 
