@@ -14,6 +14,9 @@ In the commands below, `$RUN` is the **absolute** path of
 `station.sh open`, `$N` the ticket. Logs written inside a station would count
 as uncommitted work.
 
+Only Claude cooks are covered by the plugin's guard: for every other provider the
+`protected` patterns must be written in the ticket.
+
 Before launching, verify the provider is actually usable (binary on PATH /
 env var set / daemon running). If not, report exactly what's missing and fall
 back to the session's native model.
