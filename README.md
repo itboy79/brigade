@@ -33,7 +33,7 @@ untasted.**
   implementation itself.
 - 🔥 **The Brigade** — *the arms.* Parallel cooks (cheaper/faster models,
   **any provider**: Anthropic, OpenAI-compatible, Ollama), each firing one
-  ticket at their own station (git worktree) when isolation is needed.
+  ticket at their own station (git worktree) as soon as there is more than one.
 - 👅 **The Pass** — *the reviewer.* A fresh-palate judge that tastes the
   *real diff* and executes the acceptance criteria. Approves, or sends the
   dish back to the *same* cook (context preserved) for up to 2 refires.
@@ -132,19 +132,20 @@ exactly as before — the pairing is a force multiplier, never a dependency.
 
 ## Install
 
+As a plugin, from a terminal:
+
 ```bash
-# personal skills (available in every project)
+claude plugin marketplace add itboy79/brigade
+claude plugin install brigade@brigade
+```
+
+Or as a plain skill, available in every project (update with `git pull`):
+
+```bash
 git clone https://github.com/itboy79/brigade.git ~/.claude/skills/brigade
-
-# — or — project-level (committed with the repo)
-git clone https://github.com/itboy79/brigade.git .claude/skills/brigade
 ```
 
-Or run the installer, which does the first form and verifies python3:
-
-```bash
-./install.sh
-```
+Pick one: with both, the skill is listed twice.
 
 Then in Claude Code:
 
@@ -192,9 +193,9 @@ that doesn't apply is an automatic refire). Full adapter details, including
 
 ## The intro
 
-Every run opens at the pass — steam over the toque, tickets printing on the
-rail, and the service bell (pure Python ANSI, zero dependencies, degrades
-to a static frame when piped):
+Steam over the toque, tickets printing on the rail, and the service bell (pure
+Python ANSI, zero dependencies). Claude Code captures command output, so it
+cannot play during a run: start it yourself in a terminal.
 
 ```bash
 python3 scripts/brigade_intro.py
@@ -207,15 +208,18 @@ Set `BRIGADE_NO_ANIM=1` to always get the static frame.
 ```
 brigade/
 ├── SKILL.md                    # the orchestrator playbook (what Claude reads)
+├── .claude-plugin/             # plugin and marketplace manifests
 ├── scripts/
+│   ├── station.sh              # open · diff · merge · close a station
 │   └── brigade_intro.py        # kitchen-pass intro animation
+├── tests/
+│   └── station_test.sh         # the whole station cycle on a throwaway repo
 ├── references/
 │   └── providers.md            # per-provider adapter invocations
 ├── assets/
 │   └── config.example.json     # default .brigade/config.json
-├── docs/
-│   └── banner.svg              # the animated banner above
-└── install.sh
+└── docs/
+    └── banner.svg              # the animated banner above
 ```
 
 ## Design notes
@@ -227,7 +231,8 @@ brigade/
   explicit file scope, and objectively checkable acceptance criteria — a
   cook with zero conversation history must be able to fire it.
 - **The pass tastes the plate, not the story.** The cook's self-report is
-  never accepted as evidence; only the real diff is.
+  never accepted as evidence; only the real diff is. An approval names one
+  commit: if the branch moves afterwards, the merge is refused.
 - **Refires go back to the same cook.** Context preservation (session
   resume or message replay) is what makes the second firing cheaper than
   the first.

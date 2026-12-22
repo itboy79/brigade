@@ -29,19 +29,6 @@ syncs it at service. Brigade never requires it.
 USAGE:   /brigade <task to build>
 ```
 
-## Step 0 — Mise en place (intro)
-
-Before anything else, run the intro animation once:
-
-```bash
-python3 scripts/brigade_intro.py
-```
-
-It renders the kitchen pass — steam over the toque, tickets printing on the
-rail, service bell (~4s, pure ANSI, no dependencies). If stdout is not a TTY
-it prints a single static frame. Never let the animation block or crash the
-run — on any error, skip it silently and continue.
-
 ## Step 1 — Load configuration
 
 Look for `.brigade/config.json` in the repo root. If absent, use defaults
@@ -57,6 +44,13 @@ user they can edit it).
   "max_refires": 2,
   "use_stations": "auto"
 }
+```
+
+Pick a short run id (e.g. `1222-ratelimit`) and create the run folder, which
+ignores itself so prompts and outputs never end up in the user's commits:
+
+```bash
+mkdir -p .brigade/runs/<run> && echo '*' > .brigade/runs/.gitignore
 ```
 
 Supported providers: `anthropic`, `openai` (any OpenAI-compatible endpoint,
@@ -121,14 +115,32 @@ Fire up to `max_parallel_cooks` cooks in parallel, one ticket each:
   `references/providers.md` (`claude -p`, OpenAI-compatible chat call,
   `ollama run`), running each in the background and collecting output.
 
-Stations (isolation):
-- `use_stations: "auto"` → create a git worktree per cook **only** when
-  tickets share files or when more than 2 cooks write code.
-  `"always"`/`"never"` force the behavior.
-- Station pattern: `git worktree add ../<repo>-station-<n> -b brigade/station-<n>`.
+Stations (isolation) — one git worktree per ticket, handled by
+`scripts/station.sh` **in this skill's own folder** (not in the user's repo),
+run from the user's main checkout:
 
-Each cook must end by producing a short self-report: files changed, commands
-run, criteria they believe they plated.
+```bash
+bash <skill-folder>/scripts/station.sh open <run> <ticket>   # prints the path
+```
+
+- `use_stations: "auto"` → a station per ticket as soon as more than one
+  ticket writes code. `"always"` → even for one ticket.
+- `"never"` (or one ticket under `"auto"`) → cooks work in the main checkout,
+  **one at a time**: note `git rev-parse HEAD` before each ticket, that is the
+  base for its pass.
+- `open` starts from HEAD and refuses if the checkout has uncommitted changes,
+  because cooks would not see them. Ask the user what to do with them; never
+  stash or commit them on your own.
+- A fresh worktree has no installed dependencies: put the setup command in the
+  ticket's Context.
+
+**Every cook commits their work** at their station, only the ticket's files,
+before reporting. An uncommitted plate never reaches the pass. When the cook
+cannot commit (Codex sandbox, diff-mode models), the chef commits for them —
+see `references/providers.md`.
+
+Each cook must end by producing a short self-report: commit sha, files
+changed, commands run, criteria they believe they plated.
 
 ## Step 4 — THE PASS (fresh palate, real diff)
 
@@ -136,13 +148,18 @@ For each plated ticket, run the pass with **no memory of the planning
 discussion** — its entire input is:
 
 1. The ticket (verbatim),
-2. The real diff (`git diff` in the cook's station/branch — never accept
-   the cook's self-report as a substitute for tasting the plate),
+2. The real diff, from `station.sh diff <run> <ticket>`: it prints the sha
+   being judged and everything the ticket changed since its base, new files
+   included. It refuses if work is uncommitted or nothing was committed: send
+   that back to the cook. Without a station: `git diff <base> <sha>`. Never
+   use a bare `git diff` (it hides new and committed files), never accept the
+   cook's self-report as a substitute for tasting the plate,
 3. The acceptance criteria, executed where they are commands.
 
 The pass's verdict is exactly one of:
 
-- **APPROVE** — criteria met, diff stays in scope. The plate goes out.
+- **APPROVE <sha>** — criteria met, diff stays in scope. The plate goes out.
+  The approval is for that sha only: any later commit goes back to the pass.
 - **REFIRE: <numbered, actionable list>** — sent back to the **same cook
   with their context preserved** (same subagent conversation / same
   session). Maximum `max_refires` rounds; after that, the ticket is 86'd —
@@ -154,14 +171,17 @@ The pass never fixes the dish itself. It only tastes.
 
 Once every ticket is approved:
 
-1. Merge station branches back. The chef resolves trivial conflicts;
+1. Merge stations back one at a time with
+   `station.sh merge <run> <ticket> <approved-sha>`; it refuses if the branch
+   moved after the approval. The chef resolves trivial conflicts;
    non-trivial conflicts go back as a new mini-ticket to the relevant cook.
 2. Run the full build, the full test suite, and any e2e command the repo
    defines. A failure here becomes a targeted fix-ticket for the responsible
    cook — not a silent patch by the chef, unless it is a one-line
    integration fix, which the chef may do and must declare in the summary.
-3. Clean the kitchen: `git worktree remove` each station + delete merged
-   `brigade/station-*` branches.
+3. Clean the kitchen: `station.sh close <run> <ticket>` for each merged
+   ticket. It refuses on unmerged or uncommitted work: report those stations
+   to the user, never force their removal.
 4. **Sync the cookbook.** If the repo has a Cerebro wiki-OS, service isn't
    done until the wiki reflects what shipped — run Cerebro's sync (or update
    the affected `wiki/NN-*.md` pages in the same commit as the code). Surface
@@ -174,11 +194,11 @@ Once every ticket is approved:
 Always end with this exact structure, headed by the service line:
 
 ```
-🔔 BRIGADE — service complete. Kitchen closed, stations clean.
+🔔 BRIGADE — service complete. <"Stations clean." or the stations left open>
 
 MENU      <one-paragraph recap of the strategy>
 TICKETS   <table: cook · ticket title · provider/model · refires>
-VERDICTS  <per ticket: APPROVE at refire N / 86'd>
+VERDICTS  <per ticket: APPROVE <sha> at refire N / 86'd>
 PLATES    <build/test/e2e outcomes, files changed, how to taste it>
 ```
 
