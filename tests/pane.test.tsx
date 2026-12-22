@@ -20,6 +20,7 @@ test('the log becomes tickets', () => {
     ...OPEN,
     `${at(60)},r1,1,pass,bbb,standard,,`,
     `${at(70)},r1,1,REFIRE,bbb,,,`,
+    `${at(72)},r1,1,REFIRE,bbb,,,`, // the second pass on the same plate
     `${at(75)},r1,1,pass,bbb,standard,,`, // same commit read again: still a refire
     `${at(90)},r1,2,pass,ccc,high,,`,
     `${at(95)},r1,2,86D,ccc,,,`,

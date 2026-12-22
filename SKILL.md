@@ -28,6 +28,7 @@ syncs it at service. Brigade never requires it.
 ```
 USAGE:   /brigade <task to build>
          /brigade init              propose a config for this repo
+         /brigade stats             how past runs went
 ```
 
 ## Step 1 — Load configuration
@@ -96,6 +97,14 @@ If a config exists, show the differences and keep the user's values. A legacy
 `.rehoboam/config.json` maps 1:1 (`executor` → `cook`, `reviewer` → `pass`,
 `max_parallel_arms`, `max_revision_rounds`, `use_worktrees`). `head` and
 `chef` have no effect: drop them.
+
+### `/brigade stats`
+
+Run `python3 <skill-folder>/scripts/stats.py` and show its table as it is. Then
+say in a line or two what stands out, only if the numbers support it: few
+first-pass approvals point to vague tickets or a cook model too weak for that
+risk; no refires at all on `high` may mean the pass is too soft. Below 20
+judged tickets draw no conclusion. Never change the config on your own.
 
 ### Run folder
 

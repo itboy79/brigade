@@ -43,6 +43,7 @@ untasted.**
 ```
 USAGE:   /brigade <task to build>
          /brigade init
+         /brigade stats
 
 you ─── /brigade "add rate limiting to the API"
  │
@@ -234,6 +235,26 @@ reopens it. It reads `.brigade/runs/log.csv`, which `station.sh` writes at every
 step, so it follows cooks on any provider; tokens are counted only for Claude
 subagents. Tickets cooked without a station show up only at their verdict.
 
+## How it is going
+
+```
+/brigade stats
+```
+
+reads the same log and tells how many tickets the pass approved at first taste,
+refires per ticket, how many were 86'd and the median time from station to
+merge, by risk and by cook model:
+
+```
+                          judged  first pass   refires    86d    time
+all                            2         50%      0.50      0      2m
+risk high                      1          0%      1.00      0      2m
+risk standard                  1        100%      0.00      0      2m
+model haiku                    2         50%      0.50      0      2m
+```
+
+The log stays on your machine: `.brigade/runs/` is never committed.
+
 ## The intro
 
 Steam over the toque, tickets printing on the rail, and the service bell (pure
@@ -259,11 +280,13 @@ brigade/
 ├── types/index.d.ts            # what the pane keeps in session state
 ├── scripts/
 │   ├── house.py                # config, risk, rules, guard
+│   ├── stats.py                # numbers from the run log
 │   ├── station.sh              # open · diff · verdict · merge · close
 │   └── brigade_intro.py        # kitchen-pass intro animation
 ├── tests/
 │   ├── pane.test.tsx           # the pane: claude plugin test .
 │   ├── house_test.sh           # config, guard, risk and rules
+│   ├── stats_test.sh           # the numbers on a known log
 │   └── station_test.sh         # the whole station cycle on a throwaway repo
 ├── references/
 │   └── providers.md            # per-provider adapter invocations
